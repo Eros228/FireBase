@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fazenda Agrícola - Controle de Estoque</title>
+  
+  <style>
+    :root {
+      --primary-color: #2e7d32; 
+      --secondary-color: #8d6e63; 
+      --background-color: #f1f8e9; 
+      --card-color: #ffffff;
+      --text-color: #333333;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background-color: var(--background-color);
+      color: var(--text-color);
+      padding: 20px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 30px;
+      padding: 20px;
+      background-color: var(--primary-color);
+      color: white;
+      border-radius: 8px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    }
+
+    /* Barra de Filtros e Controles */
+    .controles-container {
+      background-color: var(--card-color);
+      padding: 15px 20px;
+      border-radius: 8px;
+      margin-bottom: 25px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+
+    .filtro-grupo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    label {
+      font-weight: bold;
+      color: var(--secondary-color);
+    }
+
+    select, .btn-semeador {
+      padding: 8px 12px;
+      border: 2px solid #ccc;
+      border-radius: 6px;
+      background-color: white;
+      font-size: 14px;
+      cursor: pointer;
+      outline: none;
+      transition: all 0.3s;
+    }
+
+    select:focus {
+      border-color: var(--primary-color);
+    }
+
+    .btn-semeador {
+      background-color: var(--secondary-color);
+      color: white;
+      border: none;
+      font-weight: bold;
+    }
+
+    .btn-semeador:hover {
+      background-color: #6d4c41;
+      transform: scale(1.02);
+    }
+
+    /* Grid de Produtos */
+    .grid-produtos {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 20px;
+    }
+
+    /* Card de Produto */
+    .card-produto {
+      background-color: var(--card-color);
+      border-radius: 8px;
+      padding: 20px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+      border-top: 5px solid var(--primary-color);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .card-produto:hover {
+      transform: translateY(-5px);
+      box-shadow: 0 6px 12px rgba(0,0,0,0.1);
+    }
+
+    .card-produto h3 {
+      color: var(--primary-color);
+      margin-bottom: 12px;
+      font-size: 1.2rem;
+      height: 45px; /* Mantém alinhamento básico */
+      display: flex;
+      align-items: center;
+    }
+
+    .info-linha {
+      margin-bottom: 8px;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .info-label {
+      font-weight: 600;
+      color: #666;
+    }
+
+    .info-valor {
+      font-weight: bold;
+    }
+
+    .destaque-qtd {
+      color: #e65100;
+      font-size: 16px;
+    }
+
+    .aviso-mock {
+      background-color: #fff3e0;
+      border: 1px solid #ffe0b2;
+      color: #e65100;
+      padding: 10px;
+      border-radius: 6px;
+      text-align: center;
+      margin-bottom: 20px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Fazenda Agrícola HortiVida</h1>
+    <p>Painel de Controle de Estoque de Produtos e Sementes</p>
+  </header>
+
+  <div id="avisoFirebase" class="aviso-mock">
+    ⚠️ <strong>Modo de Demonstração:</strong> Exibindo dados locais. Insira suas credenciais do Firebase no código para usar o banco real.
+  </div>
+
+  <!-- Barra de Organização -->
+  <div class="controles-container">
+    <div class="filtro-grupo">
+      <label for="ordenacao">Organizar por:</label>
+      <select id="ordenacao">
+        <option value="quantidade_desc">Maior quantidade para Menor</option>
+        <option value="quantidade_asc">Menor quantidade para Maior</option>
+        <option value="alfabeto">Ordem Alfabética (A-Z)</option>
+        <option value="maior_nome">Tamanho do Nome (Maior primeiro)</option>
+      </select>
+    </div>
+
+    <!-- Botão para injetar exemplos no Firebase real -->
+    <button id="btnCriarExemplos" class="btn-semeador" style="display: none;">
+      🌱 Carregar Exemplos no meu Firebase
+    </button>
+
+    <div id="total-produtos" style="font-weight: bold; color: var(--primary-color);">
+      Carregando estoque...
+    </div>
+  </div>
+
+  <!-- Onde os produtos vão aparecer -->
+  <main id="produtos-container" class="grid-produtos">
+    <!-- Injetados via Javascript -->
+  </main>
+
+  <!-- LÓGICA JAVASCRIPT & CONEXÃO FIREBASE -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, collection, getDocs, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // ========================================================
+    // CONEXÃO DO SEU FIREBASE (Substitua pelos seus dados)
+    // ========================================================
+    const firebaseConfig = {
+  apiKey: "AIzaSyBZHr2D-sOYKvIb3B4PxayVUKjkxHueRpA",
+  authDomain: "banco-de-dados-6f474.firebaseapp.com",
+  projectId: "banco-de-dados-6f474",
+  storageBucket: "banco-de-dados-6f474.firebasestorage.app",
+  messagingSenderId: "98585923740",
+  appId: "1:98585923740:web:f5d278ce07982c109e1d59",
+  measurementId: "G-K04VXTE86W"
+};
+
+    // Lista de produtos exemplo que usei para o mock e para alimentar seu Firebase
+    const produtosExemplo = [
+      { nome: "Sementes de Soja Transgênica Rígida", quantidade: 12500, data_validade: "2027-08-10", taxa_germinacao: "94%", categoria: "Grãos" },
+      { nome: "Semente de Milho Híbrido KWS", quantidade: 8200, data_validade: "2027-05-22", taxa_germinacao: "91%", categoria: "Grãos" },
+      { nome: "Fertilizante Global NPK 10-10-10", quantidade: 4500, data_validade: "2029-01-15", taxa_germinacao: "N/A", categoria: "Insumos" },
+      { nome: "Semente de Alface Crespa Verdeza", quantidade: 650, data_validade: "2026-11-30", taxa_germinacao: "85%", categoria: "Hortaliças" },
+      { nome: "Sementes de Tomate Italiano Orgânico", quantidade: 1200, data_validade: "2027-03-14", taxa_germinacao: "89%", categoria: "Hortaliças" },
+      { nome: "Defensivo Natural Óleo de Neem Puro", quantidade: 320, data_validade: "2026-12-25", taxa_germinacao: "N/A", categoria: "Defensivos" }
+    ];
+
+    let db;
+    let usaDadosFicticios = false;
+
+    // Elementos da Interface
+    const container = document.getElementById("produtos-container");
+    const seletorOrdenacao = document.getElementById("ordenacao");
+    const contadorProdutos = document.getElementById("total-produtos");
+    const btnExemplos = document.getElementById("btnCriarExemplos");
+
+    // Verifica se você já mudou as chaves do Firebase
+    if (firebaseConfig.apiKey === "SUA_API_KEY_AQUI") {
+      usaDadosFicticios = true;
+      document.getElementById("avisoFirebase").style.display = "block";
+    } else {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      btnExemplos.style.display = "block"; // Mostra o botão se o Firebase for real
+    }
+
+    let produtosCarregados = [];
+
+    // Função para mostrar os produtos na tela
+    function renderizarCards(produtos) {
+      container.innerHTML = "";
+      
+      if(produtos.length === 0) {
+        container.innerHTML = "<p>Nenhum produto cadastrado.</p>";
+        return;
+      }
+
+      produtos.forEach(produto => {
+        const card = document.createElement("div");
+        card.className = "card-produto";
+        card.innerHTML = `
+          <h3>${produto.nome}</h3>
+          <div class="info-linha">
+            <span class="info-label">Categoria:</span>
+            <span class="info-valor">${produto.categoria || 'N/A'}</span>
+          </div>
+          <div class="info-linha">
+            <span class="info-label">Quantidade:</span>
+            <span class="info-valor destaque-qtd">${produto.quantidade} kg/un</span>
+          </div>
+          <div class="info-linha">
+            <span class="info-label">Validade:</span>
+            <span class="info-valor">${produto.data_validade || 'N/A'}</span>
+          </div>
+          <div class="info-linha">
+            <span class="info-label">Germinação:</span>
+            <span class="info-valor" style="color: #2e7d32">${produto.taxa_germinacao || 'N/A'}</span>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      contadorProdutos.innerText = `Total: ${produtos.length} itens no estoque`;
+    }
+
+    // Função que aplica os filtros de ordenação solicitados
+    function ordenarProdutos(criterio) {
+      switch (criterio) {
+        case "alfabeto":
+          produtosCarregados.sort((a, b) => a.nome.localeCompare(b.nome));
+          break;
+        case "maior_nome":
+          produtosCarregados.sort((a, b) => b.nome.length - a.nome.length);
+          break;
+        case "quantidade_desc":
+          produtosCarregados.sort((a, b) => b.quantidade - a.quantidade);
+          break;
+        case "quantidade_asc":
+          produtosCarregados.sort((a, b) => a.quantidade - b.quantidade);
+          break;
+        default:
+          produtosCarregados.sort((a, b) => b.quantidade - a.quantidade);
+      }
+      renderizarCards(produtosCarregados);
+    }
+
+    // Função que busca do Firebase ou usa a array local
+    async function inicializarEstoque() {
+      try {
+        if (usaDadosFicticios) {
+          produtosCarregados = [...produtosExemplo];
+        } else {
+          const querySnapshot = await getDocs(collection(db, "produtos"));
+          produtosCarregados = [];
+          querySnapshot.forEach((doc) => {
+            produtosCarregados.push({ id: doc.id, ...doc.data() });
+          });
+        }
+        ordenarProdutos(seletorOrdenacao.value);
+      } catch (error) {
+        console.error("Erro ao carregar banco de dados:", error);
+      }
+    }
+
+    // FUNÇÃO EXTRA: Envia os exemplos direto para o seu Firestore
+    async function semearBancoDeDados() {
+      if(usaDadosFicticios) return;
+      
+      btnExemplos.innerText = "Enviando...";
+      btnExemplos.disabled = true;
+
+      try {
+        const produtosRef = collection(db, "produtos");
+        for (const produto of produtosExemplo) {
+          await addDoc(produtosRef, produto);
+        }
+        alert("Sucesso! 6 produtos de exemplo foram salvos no seu Firebase Firestore.");
+        inicializarEstoque(); // Atualiza a tela com os dados do banco
+      } catch (error) {
+        console.error("Erro ao salvar exemplos:", error);
+        alert("Erro ao salvar dados. Verifique suas regras do Firestore.");
+      } finally {
+        btnExemplos.innerText = "🌱 Exemplos Carregados";
+      }
+    }
+
+    // Ouvintes de Evento (Interações do usuário)
+    seletorOrdenacao.addEventListener("change", (e) => ordenarProdutos(e.target.value));
+    btnExemplos.addEventListener("click", semearBancoDeDados);
+
+    // Inicialização automática
+    inicializarEstoque();
+
+  </script>
+</body>
+</html>
